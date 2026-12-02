@@ -275,6 +275,7 @@ function renderDashboard(){
   let h='<h2>📊 '+(admin?'管理首页':'我的首页')+'</h2>';
   if(!me.pwdChanged)h+='<div class="banner"><b>⚠️ 请先修改默认密码。</b>当前账号仍在使用初始密码，任何知道账号名的人都可能登录。请在页面最下方的「修改我的密码」修改。</div>';
   h+='<div class="grid">'+stats+'</div><p class="muted" style="margin:-4px 0 12px">潜在订单 = 各客户最近一次拜访所填金额之和。</p>';
+  h+=custBreakdown();
   if(admin)h+=salesTable();
   h+='<div class="card"><h3>📅 待跟进客户 <span class="muted">（共 '+due.length+' 家）</span></h3>'+dueGrouped(due,admin)+'</div>';
   h+='<div class="card"><h3>🔒 修改我的密码</h3><input id="pw1" type="password" placeholder="新密码（至少 8 位）" autocomplete="new-password"><input id="pw2" type="password" placeholder="再输入一次新密码" autocomplete="new-password"><button class="btn" onclick="changePassword()">保存新密码</button></div>';
@@ -304,14 +305,20 @@ function toggleDue(a){
   const ds=a.closest('.card').querySelectorAll('details.fgrp'),open=a.textContent==='全部展开';
   ds.forEach(d=>d.open=open);a.textContent=open?'全部收起':'全部展开';
 }
+function custBreakdown(){
+  const L=D.customers,n=f=>L.filter(f).length;
+  return '<div class="card"><h3>👥 客户细项</h3><div class="grid" style="margin:0">'+
+    statBox(L.length,'总数（总户口）')+statBox(n(c=>c.is_customer==='Yes'),'已经是客户')+statBox(n(c=>(c.is_customer||'No')==='No'),'还不是客户')+statBox(n(c=>c.kow_hock==='Yes'),'高富户口（Kow Hock）')+statBox(n(c=>c.is_customer==='Blacklist'),'没有来往（Black list）')+
+    '</div><p class="muted" style="margin:8px 0 0">'+(isAdmin()?'全部 Sales 的客户。':'你自己的客户。')+'高富户口是 Kow Hock 客户，可以同时是「已经是客户」或「还不是客户」。</p></div>';
+}
 function salesTable(){
   const rows=salesList().map(u=>{
     const ins=D.attendance.filter(a=>a.user_id===u.id&&a.type==='IN'&&isToday(a.created_at)).sort((a,b)=>a.created_at.localeCompare(b.created_at));
     const v=D.visits.filter(x=>x.sales_id===u.id&&isToday(x.created_at)).length;
-    const c=D.customers.filter(x=>x.owner_id===u.id).length;
-    return '<tr><td>'+esc(u.name)+'</td><td>'+(ins.length?'✅ '+ftime(ins[0].created_at):'—')+'</td><td>'+v+'</td><td>'+c+'</td><td>'+money(potentialFor(u.id))+'</td></tr>';
+    const cl=D.customers.filter(x=>x.owner_id===u.id),c=cl.length,cy=cl.filter(x=>x.is_customer==='Yes').length,cn=cl.filter(x=>(x.is_customer||'No')==='No').length,ck=cl.filter(x=>x.kow_hock==='Yes').length;
+    return '<tr><td>'+esc(u.name)+'</td><td>'+(ins.length?'✅ '+ftime(ins[0].created_at):'—')+'</td><td>'+v+'</td><td>'+c+'</td><td>'+cy+'</td><td>'+cn+'</td><td>'+ck+'</td><td>'+money(potentialFor(u.id))+'</td></tr>';
   }).join('');
-  return '<div class="card"><h3>👨‍💼 Sales 今日情况</h3><div class="table"><table><tr><th>Sales</th><th>今日打卡</th><th>今日拜访</th><th>客户数</th><th>潜在订单</th></tr>'+rows+'</table></div></div>';
+  return '<div class="card"><h3>👨‍💼 Sales 今日情况</h3><div class="table"><table><tr><th>Sales</th><th>今日打卡</th><th>今日拜访</th><th>客户数</th><th>已是客户</th><th>还不是</th><th>高富户口</th><th>潜在订单</th></tr>'+rows+'</table></div></div>';
 }
 async function changePassword(){
   const box=$(cur),a=box.querySelector('#pw1').value,b=box.querySelector('#pw2').value;  // 首页和考勤页各有一组 pw1/pw2，只读当前页面这一组
