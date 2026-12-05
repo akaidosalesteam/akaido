@@ -58,6 +58,7 @@ label{display:block;font-size:12px;font-weight:700;color:#667085;margin-bottom:3
 .g-A{background:#e8f7ee;color:#16834a}.g-B{background:#fff4d6;color:#a15c00}.g-C{background:#eee;color:#666}
 .mailbtn{position:relative;flex:none;width:46px;height:46px;border-radius:12px;border:1px solid #ffffff66;background:#ffffff26;font-size:25px;line-height:1;padding:0;color:#fff;cursor:pointer}
 .maildot{position:absolute;top:-7px;right:-7px;min-width:21px;height:21px;border-radius:11px;background:#e11d48;color:#fff;font-size:12px;font-style:normal;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px;border:2px solid #123B7A}
+@media(max-width:380px){.mailbtn{width:40px;height:40px;font-size:22px}.hbtn{padding:6px 8px}.topin{gap:6px}}
 .hidden{display:none!important}
 .nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #ddd;display:flex;z-index:20;padding-bottom:env(safe-area-inset-bottom,0px)}
 .nav button{flex:1;border:0;background:#fff;padding:9px 3px;font-size:11px;color:#667085}
@@ -1202,7 +1203,7 @@ async function loadMsg(){
 function mailCount(){
   const unreadUser=MSG.filter(m=>m.box==='user'&&newer(m.created_at,SEEN.private_seen)).length;
   if(isAdmin())return LV.filter(l=>l.status==='pending').length+DV.filter(d=>d.status==='pending').length+unreadUser;
-  return MSG.filter(m=>m.box==='public'&&newer(m.created_at,SEEN.public_seen)).length+unreadUser;
+  return MSG.filter(m=>m.box==='public'&&m.from_user!==me.id&&newer(m.created_at,SEEN.public_seen)).length+unreadUser;
 }
 function updDot(){const d=$('mailDot');if(!d||!me)return;const n=mailCount();d.textContent=n>99?'99+':n;d.classList.toggle('hidden',!n)}
 function markSeen(tab){
@@ -1230,7 +1231,7 @@ function inboxHtml(tab){
 }
 function renderInbox(tab){
   inboxTab=tab;const adm=isAdmin();
-  const pubN=adm?MSG.filter(m=>m.box==='public'&&m.status==='pending').length:MSG.filter(m=>m.box==='public'&&newer(m.created_at,SEEN.public_seen)).length;
+  const pubN=adm?MSG.filter(m=>m.box==='public'&&m.status==='pending').length:MSG.filter(m=>m.box==='public'&&m.from_user!==me.id&&newer(m.created_at,SEEN.public_seen)).length;
   const priN=(adm?MSG.filter(m=>m.box==='admin'&&m.status==='pending').length+DV.filter(d=>d.status==='pending').length:0)+MSG.filter(m=>m.box==='user'&&newer(m.created_at,SEEN.private_seen)).length;
   const body=inboxHtml(tab);
   openModal('<div class="row between"><h3 style="margin:0">✉️ 信件</h3><button class="btn secondary" style="padding:6px 12px" onclick="closeModal()">关闭</button></div><div class="row" style="margin:10px 0"><button class="btn'+(tab==='public'?'':' secondary')+'" onclick="renderInbox(\'public\')">公共'+(pubN?bd(pubN):'')+'</button><button class="btn'+(tab==='private'?'':' secondary')+'" onclick="renderInbox(\'private\')">私人'+(priN?bd(priN):'')+'</button></div><div>'+body+'</div>');
