@@ -56,6 +56,8 @@ label{display:block;font-size:12px;font-weight:700;color:#667085;margin-bottom:3
 .banner{background:#fff4d6;border:1px solid #f0d58a;color:#7a4b00;border-radius:12px;padding:12px;margin-bottom:12px;font-size:14px}
 .badge{display:inline-block;padding:4px 8px;border-radius:99px;font-size:11px;font-weight:800}
 .g-A{background:#e8f7ee;color:#16834a}.g-B{background:#fff4d6;color:#a15c00}.g-C{background:#eee;color:#666}
+.mailbtn{position:relative;flex:none;width:46px;height:46px;border-radius:12px;border:1px solid #ffffff66;background:#ffffff26;font-size:25px;line-height:1;padding:0;color:#fff;cursor:pointer}
+.maildot{position:absolute;top:-7px;right:-7px;min-width:21px;height:21px;border-radius:11px;background:#e11d48;color:#fff;font-size:12px;font-style:normal;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px;border:2px solid #123B7A}
 .hidden{display:none!important}
 .nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #ddd;display:flex;z-index:20;padding-bottom:env(safe-area-inset-bottom,0px)}
 .nav button{flex:1;border:0;background:#fff;padding:9px 3px;font-size:11px;color:#667085}
@@ -95,7 +97,7 @@ td select{margin:0;padding:6px;font-size:13px;width:auto}
 <div id="app" class="hidden">
  <header class="top">
   <div class="container topin" style="padding-top:0;padding-bottom:0">
-   <div><b>AKAIDO SYSTEM</b><div id="userline" class="userline"></div></div>
+   <div class="row" style="gap:12px;flex-wrap:nowrap"><div><b>AKAIDO SYSTEM</b><div id="userline" class="userline"></div></div><button id="mailBtn" class="mailbtn" type="button" onclick="openInbox()" aria-label="信件">✉️<i id="mailDot" class="maildot hidden"></i></button></div>
    <div class="row"><button class="hbtn" type="button" onclick="refresh()">↻ 刷新</button><button class="hbtn" type="button" onclick="logout()">退出</button></div>
   </div>
  </header>
@@ -192,6 +194,7 @@ async function enter(user){
   $('userline').textContent=me.name+' · '+me.role.toUpperCase();
   applyNav();
   page(isStaff()?'hr':'dashboard');
+  if(!window._mailTimer)window._mailTimer=setInterval(pollMsg,60000);
 }
 function applyNav(){
   const allow=isStaff()?allowedPages():null;
@@ -789,7 +792,7 @@ const hm=n=>n?Math.floor(n/60)+'h'+String(n%60).padStart(2,'0')+'m':'0';
 const okRule=v=>/^(OFF|([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d)$/.test(v);
 const ruleOf=(s,d)=>{if(!s)return null;const w=new Date(d+'T00:00:00Z').getUTCDay();return w===0?s.sun:w===6?s.sat:s.weekday};
 let H={schedules:[],locations:[],settings:{ot_grace_min:30,ot_unit:'30',late_grace_min:0,enforce_geofence:true,lunch_auto:true,lunch_start:'13:00',lunch_end:'14:00'},records:[],from:'',err:''},hrTab='mine',hrMonth=klDate(Date.now()).slice(0,7),fEmp='',hrTimer=null,cam=null,camPos=null,camType='';
-async function loadHR(){await loadDev();await loadLv();return loadHR0()}
+async function loadHR(){await loadDev();await loadLv();await loadMsg();return loadHR0()}
 async function loadHR0(){
   const m=hrMonth,y=+m.slice(0,4),mo=+m.slice(5,7),nxt=mo===12?(y+1)+'-01-01':y+'-'+String(mo+1).padStart(2,'0')+'-01';
   const errs=[];
@@ -844,7 +847,7 @@ function calc(r){
 }
 function openModal(h){$('modalBox').innerHTML=h;$('modal').classList.remove('hidden')}
 function stopCam(){if(cam){cam.getTracks().forEach(t=>t.stop());cam=null}}
-function closeModal(){stopCam();$('modal').classList.add('hidden');$('modalBox').innerHTML=''}
+function closeModal(){inboxOpen=false;stopCam();$('modal').classList.add('hidden');$('modalBox').innerHTML=''}
 const hrErr=m=>{
   m=String(m||'');
   const lunchOpen=(H.todayOuts||[]).some(o=>!o.back_at&&o.kind==='lunch');
@@ -1051,21 +1054,21 @@ async function delStaff(id,name){
 let LV=[];
 const dmy=d=>{const a=String(d).split('-');return +a[2]+'/'+ +a[1]+'/'+a[0]};
 async function loadLv(){try{const r=await sb.from('hr_leaves').select('*').order('start_date',{ascending:false}).limit(300);LV=r.error?[]:(r.data||[])}catch(e){LV=[]}}
-const leaveErr=m=>{m=String(m||'');return /p_half/.test(m)?'半天假功能还没启用，请联系管理员':/LEAVE_HALF_SHORT_DAY/.test(m)?'这天本来就是半天班，请选「全天」':/LEAVE_OVERLAP/.test(m)?'这个日期或时段已经有请假记录':/LEAVE_NO_BALANCE/.test(m)?'有薪假期余额不足':/SICK_NO_BALANCE/.test(m)?'病假次数已用完，请改选无薪假期':/LEAVE_EXPIRED/.test(m)?'这个假期已过到期日，这段日期不能使用，请改选无薪假期':/LEAVE_BAD_DATES/.test(m)?'日期不正确':/LEAVE_TOO_LONG/.test(m)?'一次最多请 60 天':/LEAVE_NO_WORKDAY/.test(m)?'这段日期都是休息日，不需要请假':/LEAVE_STARTED/.test(m)?'已经开始的假期不能取消，请联系管理员':/ACCOUNT_NOT_ALLOWED/.test(m)?'此账号不能请假':'请假失败：'+m};
-const lvKind=l=>({paid:'有薪 · 不扣薪',sick:'病假 · 不扣薪',unpaid:'无薪 · 扣薪'}[l.kind]||l.kind);
+const leaveErr=m=>{m=String(m||'');return /LEAVE_NOT_PENDING/.test(m)?'这条请假已经处理过了':/ADMIN_ONLY/.test(m)?'只有 Admin 可以批准或拒绝':/p_half/.test(m)?'半天假功能还没启用，请联系管理员':/LEAVE_HALF_SHORT_DAY/.test(m)?'这天本来就是半天班，请选「全天」':/LEAVE_OVERLAP/.test(m)?'这个日期或时段已经有请假记录':/LEAVE_NO_BALANCE/.test(m)?'有薪假期余额不足':/SICK_NO_BALANCE/.test(m)?'病假次数已用完，请改选无薪假期':/LEAVE_EXPIRED/.test(m)?'这个假期已过到期日，这段日期不能使用，请改选无薪假期':/LEAVE_BAD_DATES/.test(m)?'日期不正确':/LEAVE_TOO_LONG/.test(m)?'一次最多请 60 天':/LEAVE_NO_WORKDAY/.test(m)?'这段日期都是休息日，不需要请假':/LEAVE_STARTED/.test(m)?'已经开始的假期不能取消，请联系管理员':/ACCOUNT_NOT_ALLOWED/.test(m)?'此账号不能请假':'请假失败：'+m};
+const lvKind=l=>({special:'特假',paid:'有薪 · 不扣薪',sick:'病假 · 不扣薪',unpaid:'无薪 · 扣薪'}[l.kind]||l.kind);
 const lvHalf=l=>l.half==='am'?'上午':l.half==='pm'?'下午':'';
 const lvHalves=(uid,d)=>{const h={am:false,pm:false};(LV||[]).forEach(l=>{if(l.user_id===uid&&l.status==='approved'&&l.half&&l.start_date===d)h[l.half]=true});return h};
 const lvDay=(uid,d)=>{const h=lvHalves(uid,d);return (h.am?'上午请假':'')+(h.am&&h.pm?'、':'')+(h.pm?'下午请假':'')};
 const todayRule=(s,t)=>{const r=ruleOf(s,t),hv=lvHalves(me.id,t);if(!r||!/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(r)||(!hv.am&&!hv.pm))return r;if(hv.am&&hv.pm)return '请假（全天）';const ls=String(H.settings.lunch_start||'13:00').slice(0,5),le=String(H.settings.lunch_end||'14:00').slice(0,5);return (hv.am?le+'-'+r.split('-')[1]:r.split('-')[0]+'-'+ls)+'（'+(hv.am?'上午':'下午')+'请假）'};
-const lvStat=l=>({approved:'已登记',rejected:'已被驳回',cancelled:'已取消'}[l.status]||l.status);
+const lvStat=l=>({pending:'待批准',approved:'已批准',rejected:'已被拒绝',cancelled:'已取消'}[l.status]||l.status);
 function leaveCard(){
   if(me.track_attendance===false)return '';
-  const td=klDate(Date.now()),rows=LV.filter(l=>l.user_id===me.id).slice(0,8).map(l=>'<div class="item"><b>'+dmy(l.start_date)+(l.half?'（'+lvHalf(l)+'）':'')+(l.end_date!==l.start_date?' - '+dmy(l.end_date):'')+'</b> · '+l.days+' 天 · '+lvKind(l)+' · '+esc(l.reason)+(l.note?'（'+esc(l.note)+'）':'')+(l.kind==='sick'?(l.mc_path?' · <a href="#" onclick="mcView(\''+jsAttr(l.mc_path)+'\');return false">MC</a>':' · <a href="#" onclick="leaveMcForm(\''+esc(l.id)+'\');return false">补传 MC</a>'):'')+' · '+lvStat(l)+(l.status==='approved'&&l.start_date>td?' <a href="#" onclick="leaveCancel(\''+esc(l.id)+'\');return false">取消</a>':'')+'</div>').join('');
+  const td=klDate(Date.now()),rows=LV.filter(l=>l.user_id===me.id).slice(0,8).map(l=>'<div class="item"><b>'+dmy(l.start_date)+(l.half?'（'+lvHalf(l)+'）':'')+(l.end_date!==l.start_date?' - '+dmy(l.end_date):'')+'</b> · '+l.days+' 天 · '+lvKind(l)+' · '+esc(l.reason)+(l.note?'（'+esc(l.note)+'）':'')+(l.kind==='sick'?(l.mc_path?' · <a href="#" onclick="mcView(\''+jsAttr(l.mc_path)+'\');return false">MC</a>':' · <a href="#" onclick="leaveMcForm(\''+esc(l.id)+'\');return false">补传 MC</a>'):'')+' · '+lvStat(l)+((l.status==='pending'||(l.status==='approved'&&l.start_date>td))?' <a href="#" onclick="leaveCancel(\''+esc(l.id)+'\');return false">取消</a>':'')+'</div>').join('');
   return '<div class="card"><div class="row between"><h3 style="margin:0">🌴 请假 On Leave</h3><button class="btn" onclick="leaveForm()">＋ 请假</button></div><p class="muted" style="margin:8px 0 0">有薪假期余额：<b>'+(me.leave_balance||0)+' 天</b> · 病假余额：<b>'+(me.sick_balance==null?0:me.sick_balance)+' 次</b>'+(me.leave_expiry?' · 到期日 '+dmy(me.leave_expiry):'')+'</p>'+(rows||'<p class="muted">还没有请假记录</p>')+'</div>';
 }
 function leaveForm(){
   const t=klDate(Date.now()),ex=me.leave_expiry?'，到期 '+dmy(me.leave_expiry):'';
-  openModal('<h3>请假 On Leave</h3><label>类型</label><select id="lv_k" onchange="lvKindChg()"><option value="paid">有薪假期（余额 '+(me.leave_balance||0)+' 天'+ex+'）</option><option value="sick">病假（余额 '+(me.sick_balance==null?0:me.sick_balance)+' 次'+ex+'）</option><option value="unpaid">无薪假期</option></select><label>时长</label><select id="lv_h" onchange="lvHalfChg()"><option value="">全天（可选多天）</option><option value="am">上午（半天，扣 0.5 天）</option><option value="pm">下午（半天，扣 0.5 天）</option></select><label id="lv_sl">从</label><input id="lv_s" type="date" value="'+t+'" onchange="lvSync()"><div id="lv_ew"><label>到</label><input id="lv_e" type="date" value="'+t+'"></div><p id="lv_hn" class="muted hidden" style="margin:0 0 8px">病假请半天，也扣 1 次病假。</p><div id="lv_rw"><label>原因</label><select id="lv_r">'+['旅行','婚礼','白事','其它'].map(x=>'<option>'+x+'</option>').join('')+'</select></div><div id="lv_mw" class="hidden"><label>医生证明 MC（照片或 PDF，可以稍后补传）</label><input id="lv_m" type="file" accept="image/*,application/pdf"></div><label>备注（选填；原因选「其它」请写清楚）</label><input id="lv_n"><div class="row"><button class="btn" onclick="leaveSubmit()">提交</button><button class="btn secondary" onclick="closeModal()">取消</button></div>');
+  openModal('<h3>请假 On Leave</h3><label>类型</label><select id="lv_k" onchange="lvKindChg()"><option value="paid">有薪假期（余额 '+(me.leave_balance||0)+' 天'+ex+'）</option><option value="sick">病假（余额 '+(me.sick_balance==null?0:me.sick_balance)+' 次'+ex+'）</option><option value="unpaid">无薪假期</option><option value="special">特假 Special Leave（需 Admin 批准）</option></select><label>时长</label><select id="lv_h" onchange="lvHalfChg()"><option value="">全天（可选多天）</option><option value="am">上午（半天，扣 0.5 天）</option><option value="pm">下午（半天，扣 0.5 天）</option></select><label id="lv_sl">从</label><input id="lv_s" type="date" value="'+t+'" onchange="lvSync()"><div id="lv_ew"><label>到</label><input id="lv_e" type="date" value="'+t+'"></div><p id="lv_hn" class="muted hidden" style="margin:0 0 8px">病假请半天，也扣 1 次病假。</p><div id="lv_rw"><label>原因</label><select id="lv_r">'+['旅行','婚礼','白事','其它'].map(x=>'<option>'+x+'</option>').join('')+'</select></div><div id="lv_mw" class="hidden"><label>医生证明 MC（照片或 PDF，可以稍后补传）</label><input id="lv_m" type="file" accept="image/*,application/pdf"></div><label>备注（选填；原因选「其它」请写清楚）</label><input id="lv_n"><div class="row"><button class="btn" onclick="leaveSubmit()">提交</button><button class="btn secondary" onclick="closeModal()">取消</button></div>');
 }
 const lvKindChg=()=>{const k=$('lv_k').value;$('lv_rw').classList.toggle('hidden',k==='sick');$('lv_mw').classList.toggle('hidden',k!=='sick');lvHalfChg()};
 const lvHalfChg=()=>{const h=$('lv_h').value;$('lv_ew').classList.toggle('hidden',!!h);$('lv_sl').textContent=h?'日期':'从';if(h)$('lv_e').value=$('lv_s').value;$('lv_hn').classList.toggle('hidden',!(h&&$('lv_k').value==='sick'))};
@@ -1081,12 +1084,13 @@ async function leaveSubmit(){
   const k=$('lv_k').value,h=$('lv_h').value,a=$('lv_s').value,b=h?a:$('lv_e').value,r=k==='sick'?'病假':$('lv_r').value,n=$('lv_n').value.trim();
   if(!a||!b||b<a){toast('请选择正确的日期');return}
   if(r==='其它'&&n.length<2){toast('原因选「其它」，请在备注写清楚');return}
+  if(k==='special'&&n.length<2){toast('特假请在备注写清楚原因');return}
   await guard(async()=>{
     const mc=k==='sick'?await mcUpload($('lv_m').files[0]):null;
     const args={p_kind:k,p_start:a,p_end:b,p_reason:r,p_note:n||null,p_mc:mc};if(h)args.p_half=h;   // 只有请半天才带这个参数，全天请假完全不受影响
     const {error}=await sb.rpc('hr_leave_apply',args);
     if(error){toast(leaveErr(error.message));return}
-    closeModal();await loadAll();renderHR();toast('请假已登记');
+    closeModal();await loadAll();renderHR();toast('已提交，等待 Admin 批准');
   });
 }
 function leaveMcForm(id){openModal('<h3>补传医生证明 MC</h3><input id="mc_f" type="file" accept="image/*,application/pdf"><div class="row"><button class="btn" onclick="leaveMcSave(\''+esc(id)+'\')">上传</button><button class="btn secondary" onclick="closeModal()">取消</button></div>')}
@@ -1098,10 +1102,10 @@ async function leaveCancel(id){
 }
 /* Admin：请假 */
 function leaveCsv(scope){
-  const y=hrMonth.slice(0,4),kn={paid:'有薪假期',sick:'病假',unpaid:'无薪假期'},sn={approved:'已登记',rejected:'已驳回',cancelled:'已取消'};
+  const y=hrMonth.slice(0,4),kn={special:'特假',paid:'有薪假期',sick:'病假',unpaid:'无薪假期'},sn={pending:'待批准',approved:'已批准',rejected:'已拒绝',cancelled:'已取消'};
   const list=LV.filter(l=>scope==='year'?(l.start_date.slice(0,4)===y||l.end_date.slice(0,4)===y):(l.start_date.slice(0,7)<=hrMonth&&l.end_date.slice(0,7)>=hrMonth)).slice().sort((a,b)=>a.start_date.localeCompare(b.start_date));
   if(!list.length){toast('这段时间没有请假记录');return}
-  dlCSV('AKAIDO-请假报告-'+(scope==='year'?y:hrMonth)+'.csv',['员工','类型','开始日期','结束日期','时段','天数','时段','原因','备注','状态','MC','是否扣薪','登记时间'],list.map(l=>[nameOf(l.user_id),kn[l.kind]||l.kind,l.start_date,l.end_date,lvHalf(l)||'全天',l.days,lvHalf(l)||'全天',l.reason,l.note||'',sn[l.status]||l.status,l.kind==='sick'?(l.mc_path?'已上传':'未上传'):'',l.kind==='unpaid'?'扣薪':'不扣薪',fmt(l.created_at)]));
+  dlCSV('AKAIDO-请假报告-'+(scope==='year'?y:hrMonth)+'.csv',['员工','类型','开始日期','结束日期','时段','天数','时段','原因','备注','状态','MC','是否扣薪','登记时间'],list.map(l=>[nameOf(l.user_id),kn[l.kind]||l.kind,l.start_date,l.end_date,lvHalf(l)||'全天',l.days,lvHalf(l)||'全天',l.reason,l.note||'',sn[l.status]||l.status,l.kind==='sick'?(l.mc_path?'已上传':'未上传'):'',l.kind==='unpaid'?'扣薪':l.kind==='special'?'待定':'不扣薪',fmt(l.created_at)]));
 }
 function leaveBalCsv(){
   const y=hrMonth.slice(0,4),emps=D.profiles.filter(p=>p.active&&p.track_attendance!==false).sort((a,b)=>a.name.localeCompare(b.name));
@@ -1114,7 +1118,7 @@ function tabLeave(){
   const emps=D.profiles.filter(p=>p.active&&p.track_attendance!==false).sort((a,b)=>a.name.localeCompare(b.name));
   const inp=(p,k,t)=>'<input type="'+t+'" '+(t==='number'?'min="0" step="'+(k==='sick_balance'?'1':'0.5')+'"':'')+' style="margin:0;padding:6px;width:'+(t==='date'?'150px':'80px')+'" value="'+esc(p[k]==null?'':p[k])+'" onchange="setProf(\''+esc(p.id)+'\',{'+k+':'+(t==='number'?'Math.max(0,'+(k==='sick_balance'?'Math.round(parseFloat(this.value)||0)':'parseFloat(this.value)||0')+')':'this.value||null')+'})">';
   const r1=emps.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+inp(p,'leave_balance','number')+'</td><td>'+inp(p,'sick_balance','number')+'</td><td>'+inp(p,'leave_expiry','date')+'</td></tr>').join('');
-  const r2=LV.filter(l=>l.start_date.slice(0,7)<=hrMonth&&l.end_date.slice(0,7)>=hrMonth).map(l=>'<tr><td>'+esc(nameOf(l.user_id))+'</td><td>'+dmy(l.start_date)+(l.half?'（'+lvHalf(l)+'）':'')+(l.end_date!==l.start_date?' - '+dmy(l.end_date):'')+'</td><td>'+l.days+'</td><td>'+lvKind(l)+'</td><td>'+esc(l.reason)+(l.note?'（'+esc(l.note)+'）':'')+'</td><td>'+(l.kind==='sick'?(l.mc_path?'<a href="#" onclick="mcView(\''+jsAttr(l.mc_path)+'\');return false">查看</a>':'<span class="red">未上传</span>'):'')+'</td><td>'+lvStat(l)+'</td><td>'+(l.status==='approved'?'<button class="btn danger" style="padding:6px 10px" onclick="leaveCancel(\''+esc(l.id)+'\')">驳回</button>':'')+'</td></tr>').join('');
+  const r2=LV.filter(l=>l.start_date.slice(0,7)<=hrMonth&&l.end_date.slice(0,7)>=hrMonth).map(l=>'<tr><td>'+esc(nameOf(l.user_id))+'</td><td>'+dmy(l.start_date)+(l.half?'（'+lvHalf(l)+'）':'')+(l.end_date!==l.start_date?' - '+dmy(l.end_date):'')+'</td><td>'+l.days+'</td><td>'+lvKind(l)+'</td><td>'+esc(l.reason)+(l.note?'（'+esc(l.note)+'）':'')+'</td><td>'+(l.kind==='sick'?(l.mc_path?'<a href="#" onclick="mcView(\''+jsAttr(l.mc_path)+'\');return false">查看</a>':'<span class="red">未上传</span>'):'')+'</td><td>'+lvStat(l)+'</td><td>'+(l.status==='pending'?'<button class="btn" style="padding:6px 10px" onclick="leaveDecide(\''+esc(l.id)+'\',true)">批准</button> <button class="btn danger" style="padding:6px 10px" onclick="leaveDecide(\''+esc(l.id)+'\',false)">拒绝</button>':'')+(l.status==='approved'?'<button class="btn danger" style="padding:6px 10px" onclick="leaveCancel(\''+esc(l.id)+'\')">驳回</button>':'')+'</td></tr>').join('');
   return '<div class="card"><h3>员工有薪假期设置</h3><div class="table"><table><tr><th>员工</th><th>有薪余额（天）</th><th>病假余额（次）</th><th>到期日（共用）</th></tr>'+(r1||'<tr><td colspan="4" class="muted">没有员工</td></tr>')+'</table></div><p class="muted">每个员工的天数、次数和到期日可以不一样，改完自动保存。有薪假期和病假共用同一个到期日；病假按次数计，每提交一次用掉 1 次。</p></div>'+
    '<div class="card"><div class="row between"><h3 style="margin:0">请假记录</h3>'+monthBar()+'</div><div class="row" style="margin:8px 0"><button class="btn secondary" onclick="leaveCsv(\'month\')">⬇ 下载本月报告</button><button class="btn secondary" onclick="leaveCsv(\'year\')">⬇ 下载全年报告</button><button class="btn secondary" onclick="leaveBalCsv()">⬇ 下载余额汇总</button></div><div class="table"><table><tr><th>员工</th><th>日期</th><th>天数</th><th>类型</th><th>原因</th><th>MC</th><th>状态</th><th></th></tr>'+(r2||'<tr><td colspan="8" class="muted">这个月没有请假记录</td></tr>')+'</table></div></div>';
 }
@@ -1182,6 +1186,69 @@ function devCard(){
 }
 async function devApprove(id){await guard(async()=>{const {error}=await sb.rpc('hr_device_approve',{p_id:id});if(error){const m=error.message||'';toast(/DEVICE_BOUND_TO_OTHER/.test(m)?'这部手机已绑定给：'+m.replace(/^.*DEVICE_BOUND_TO_OTHER:\s*/,''):'操作失败：'+m);return}await loadDev();renderHR();toast('已批准')})}
 async function devDel(id){if(!confirm('确定取消绑定？此手机需重新申请。'))return;await guard(async()=>{const r=await sb.from('hr_devices').delete().eq('id',id);if(r.error)throw r.error;await loadDev();renderHR();toast('已处理')})}
+
+/* ========== 信件（公共 / 私人） ========== */
+let MSG=[],SEEN={public_seen:'1970-01-01T00:00:00Z',private_seen:'1970-01-01T00:00:00Z'},inboxTab='public',inboxOpen=false;
+const newer=(a,b)=>new Date(a)>new Date(b);
+async function loadMsg(){
+  try{
+    const r=await Promise.all([sb.from('hr_messages').select('*').order('created_at',{ascending:false}).limit(60),sb.from('hr_inbox_seen').select('*').eq('user_id',me.id).maybeSingle()]);
+    MSG=r[0].error?[]:(r[0].data||[]);
+    if(r[1].data)SEEN=r[1].data;
+  }catch(e){MSG=[]}
+  updDot();
+}
+/* 红点：Admin = 待批准的请假 + 待批准的设备 + 发给自己的新结果；其他人 = 没看过的公共信息 + 发给自己的新结果 */
+function mailCount(){
+  const unreadUser=MSG.filter(m=>m.box==='user'&&newer(m.created_at,SEEN.private_seen)).length;
+  if(isAdmin())return LV.filter(l=>l.status==='pending').length+DV.filter(d=>d.status==='pending').length+unreadUser;
+  return MSG.filter(m=>m.box==='public'&&newer(m.created_at,SEEN.public_seen)).length+unreadUser;
+}
+function updDot(){const d=$('mailDot');if(!d||!me)return;const n=mailCount();d.textContent=n>99?'99+':n;d.classList.toggle('hidden',!n)}
+function markSeen(tab){
+  const k=tab==='public'?'public_seen':'private_seen';
+  SEEN={...SEEN,[k]:new Date().toISOString()};updDot();
+  sb.rpc('hr_inbox_mark',{p_box:tab==='public'?'public':'private'}).then(()=>{},()=>{});
+}
+const bd=n=>'<span class="badge" style="background:#e11d48;color:#fff;margin-left:6px">'+n+'</span>';
+function inboxHtml(tab){
+  const adm=isAdmin(),prev=tab==='public'?SEEN.public_seen:SEEN.private_seen;
+  const bubble=m=>{
+    const st=({pending:'<b class="red">待批准中</b>',approved:'✅ 已批准',rejected:'❌ 已拒绝',cancelled:'已取消'}[m.status]||'');
+    const nw=newer(m.created_at,prev)?'<span class="badge" style="background:#fde8e8;color:#b42318;margin-right:6px">新</span>':'';
+    const btn=(adm&&m.leave_id&&m.status==='pending'&&m.box!=='user')?'<div class="row" style="margin-top:8px"><button class="btn" style="padding:7px 16px" onclick="leaveDecide(\''+esc(m.leave_id)+'\',true)">批准</button><button class="btn danger" style="padding:7px 16px" onclick="leaveDecide(\''+esc(m.leave_id)+'\',false)">拒绝</button></div>':'';
+    return '<div class="item">'+nw+esc(m.body)+'<div class="muted" style="margin-top:4px">'+fmt(m.created_at)+(st?' · '+st:'')+'</div>'+btn+'</div>';
+  };
+  if(tab==='public'){
+    const list=MSG.filter(m=>m.box==='public');
+    return '<p class="muted" style="margin:0 0 6px">公共：特假通知，所有人都看得到。</p>'+(list.length?list.map(bubble).join(''):'<p class="muted">还没有公共信息</p>');
+  }
+  let h='<p class="muted" style="margin:0 0 6px">'+(adm?'私人：请假申请和设备绑定申请，在这里批准或拒绝。':'私人：只有你自己看得到，例如请假的批准结果。')+'</p>';
+  if(adm)h+=DV.filter(d=>d.status==='pending').map(d=>'<div class="item">📱 <b>'+esc(nameOf(d.user_id))+'</b> 申请绑定新设备<div class="muted" style="margin-top:4px">'+esc(d.label||'-')+' · '+fmt(d.requested_at)+'</div><div class="row" style="margin-top:8px"><button class="btn" style="padding:7px 16px" onclick="inboxDev(\''+esc(d.id)+'\',true)">批准</button><button class="btn danger" style="padding:7px 16px" onclick="inboxDev(\''+esc(d.id)+'\',false)">拒绝</button></div></div>').join('');
+  const list=MSG.filter(m=>adm?(m.box==='admin'||m.box==='user'):m.box==='user');
+  return h+(list.length?list.map(bubble).join(''):(adm&&DV.some(d=>d.status==='pending')?'':'<p class="muted">没有私人信息</p>'));
+}
+function renderInbox(tab){
+  inboxTab=tab;const adm=isAdmin();
+  const pubN=adm?MSG.filter(m=>m.box==='public'&&m.status==='pending').length:MSG.filter(m=>m.box==='public'&&newer(m.created_at,SEEN.public_seen)).length;
+  const priN=(adm?MSG.filter(m=>m.box==='admin'&&m.status==='pending').length+DV.filter(d=>d.status==='pending').length:0)+MSG.filter(m=>m.box==='user'&&newer(m.created_at,SEEN.private_seen)).length;
+  const body=inboxHtml(tab);
+  openModal('<div class="row between"><h3 style="margin:0">✉️ 信件</h3><button class="btn secondary" style="padding:6px 12px" onclick="closeModal()">关闭</button></div><div class="row" style="margin:10px 0"><button class="btn'+(tab==='public'?'':' secondary')+'" onclick="renderInbox(\'public\')">公共'+(pubN?bd(pubN):'')+'</button><button class="btn'+(tab==='private'?'':' secondary')+'" onclick="renderInbox(\'private\')">私人'+(priN?bd(priN):'')+'</button></div><div>'+body+'</div>');
+  inboxOpen=true;markSeen(tab);
+}
+const openInbox=()=>renderInbox(inboxTab);
+async function pollMsg(){if(!me||busy||document.hidden)return;await loadDev();await loadLv();await loadMsg();if(inboxOpen)renderInbox(inboxTab)}
+async function leaveDecide(id,ok){
+  if(!confirm(ok?'批准这条请假？':'拒绝这条请假？有薪假期和病假的余额会退还。'))return;
+  await guard(async()=>{
+    const {error}=await sb.rpc('hr_leave_decide',{p_id:id,p_approve:ok});
+    if(error){toast(leaveErr(error.message));return}
+    await loadLv();await loadMsg();
+    if(inboxOpen)renderInbox(inboxTab);else if(cur==='hr')renderHR();
+    toast(ok?'已批准':'已拒绝');
+  });
+}
+async function inboxDev(id,ok){if(ok)await devApprove(id);else await devDel(id);await loadDev();updDot();if(inboxOpen)renderInbox(inboxTab)}
 
 /* ========== 启动 ========== */
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
