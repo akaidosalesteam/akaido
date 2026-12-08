@@ -1069,7 +1069,7 @@ async function delStaff(id,name){
 let LV=[];
 const dmy=d=>{const a=String(d).split('-');return +a[2]+'/'+ +a[1]+'/'+a[0]};
 async function loadLv(){try{const r=await sb.from('hr_leaves').select('*').order('start_date',{ascending:false}).limit(300);LV=r.error?[]:(r.data||[])}catch(e){LV=[]}}
-const leaveErr=m=>{m=String(m||'');return /SPECIAL_NO_BALANCE/.test(m)?'特假天数不足，请联系 Admin':/NOT_ELIGIBLE/.test(m)?'你没有批准这条请假的权限（只有 Admin 或这位员工的上级可以，也不能批准自己的）':/ALREADY_APPROVED/.test(m)?'你已经批准过这条请假了，需要另一位批准':/LEAVE_NOT_PENDING/.test(m)?'这条请假已经处理过了':/ADMIN_ONLY/.test(m)?'只有 Admin 可以批准或拒绝':/p_half/.test(m)?'半天假功能还没启用，请联系管理员':/LEAVE_HALF_SHORT_DAY/.test(m)?'这天本来就是半天班，请选「全天」':/LEAVE_OVERLAP/.test(m)?'这个日期或时段已经有请假记录':/LEAVE_NO_BALANCE/.test(m)?'有薪假期余额不足':/SICK_NO_BALANCE/.test(m)?'病假次数已用完，请改选无薪假期':/LEAVE_EXPIRED/.test(m)?'这个假期已过到期日，这段日期不能使用，请改选无薪假期':/LEAVE_BAD_DATES/.test(m)?'日期不正确':/LEAVE_TOO_LONG/.test(m)?'一次最多请 60 天':/LEAVE_NO_WORKDAY/.test(m)?'这段日期都是休息日，不需要请假':/LEAVE_STARTED/.test(m)?'已经开始的假期不能取消，请联系管理员':/ACCOUNT_NOT_ALLOWED/.test(m)?'此账号不能请假':'请假失败：'+m};
+const leaveErr=m=>{m=String(m||'');return /LEAVE_PAST/.test(m)?'不能申请已经过去的时间':/SPECIAL_NO_BALANCE/.test(m)?'特假天数不足，请联系 Admin':/NOT_ELIGIBLE/.test(m)?'你没有批准这条请假的权限（只有 Admin 或这位员工的上级可以，也不能批准自己的）':/ALREADY_APPROVED/.test(m)?'你已经批准过这条请假了，需要另一位批准':/LEAVE_NOT_PENDING/.test(m)?'这条请假已经处理过了':/ADMIN_ONLY/.test(m)?'只有 Admin 可以批准或拒绝':/p_half/.test(m)?'半天假功能还没启用，请联系管理员':/LEAVE_HALF_SHORT_DAY/.test(m)?'这天本来就是半天班，请选「全天」':/LEAVE_OVERLAP/.test(m)?'这个日期或时段已经有请假记录':/LEAVE_NO_BALANCE/.test(m)?'有薪假期余额不足':/SICK_NO_BALANCE/.test(m)?'病假次数已用完，请改选无薪假期':/LEAVE_EXPIRED/.test(m)?'这个假期已过到期日，这段日期不能使用，请改选无薪假期':/LEAVE_BAD_DATES/.test(m)?'日期不正确':/LEAVE_TOO_LONG/.test(m)?'一次最多请 60 天':/LEAVE_NO_WORKDAY/.test(m)?'这段日期都是休息日，不需要请假':/LEAVE_STARTED/.test(m)?'已经开始的假期不能取消，请联系管理员':/ACCOUNT_NOT_ALLOWED/.test(m)?'此账号不能请假':'请假失败：'+m};
 const lvKind=l=>({special:'特假',paid:'有薪 · 不扣薪',sick:'病假 · 不扣薪',unpaid:'无薪 · 扣薪'}[l.kind]||l.kind);
 const lvHalf=l=>l.half==='am'?'上午':l.half==='pm'?'下午':'';
 const lvHalves=(uid,d)=>{const h={am:false,pm:false};(LV||[]).forEach(l=>{if(l.user_id===uid&&l.status==='approved'&&l.half&&l.start_date===d)h[l.half]=true});return h};
@@ -1327,7 +1327,7 @@ async function loadBoard(){
   try{
     const r=await Promise.all([sb.from('hr_notices').select('*').order('created_at',{ascending:false}).limit(100),sb.rpc('hr_board_on_leave')]);
     const bad=r[0].error||r[1].error;boardErr=bad?bad.message:'';
-    NT=r[0].data||[];const td=klDate(Date.now()),all=r[1].data||[];OL=all.filter(l=>l.start_date<=td);window.FL=all.filter(l=>l.start_date>td).sort((x,y)=>x.start_date.localeCompare(y.start_date));
+    NT=r[0].data||[];const td=klDate(Date.now()),all=r[1].data||[];OL=all.filter(l=>l.start_date<=td&&!(l.half==='am'&&new Date(Date.now()+8*36e5).getUTCHours()>=13));window.FL=all.filter(l=>l.start_date>td).sort((x,y)=>x.start_date.localeCompare(y.start_date));
   }catch(e){boardErr=e.message||String(e)}
   boardDot();
   const u=unread();   // 新通知弹出一次
