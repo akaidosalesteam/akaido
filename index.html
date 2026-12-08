@@ -1139,7 +1139,7 @@ function tabLeave(){
   const emps=D.profiles.filter(p=>p.active&&p.track_attendance!==false).sort((a,b)=>a.name.localeCompare(b.name));
   const inp=(p,k,t)=>'<input type="'+t+'" '+(t==='number'?'min="0" step="'+(k==='sick_balance'?'1':'0.5')+'"':'')+' style="margin:0;padding:6px;width:'+(t==='date'?'150px':'80px')+'" value="'+esc(p[k]==null?'':p[k])+'" onchange="setProf(\''+esc(p.id)+'\',{'+k+':'+(t==='number'?'Math.max(0,'+(k==='sick_balance'?'Math.round(parseFloat(this.value)||0)':'parseFloat(this.value)||0')+')':'this.value||null')+'})">';
   const r1=emps.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+inp(p,'leave_balance','number')+'</td><td>'+inp(p,'sick_balance','number')+'</td><td>'+inp(p,'leave_expiry','date')+'</td></tr>').join('');
-  const r2=LV.filter(l=>l.start_date.slice(0,7)<=hrMonth&&l.end_date.slice(0,7)>=hrMonth).map(l=>'<tr><td>'+esc(nameOf(l.user_id))+'</td><td>'+dmy(l.start_date)+(l.half?'（'+lvHalf(l)+'）':'')+(l.end_date!==l.start_date?' - '+dmy(l.end_date):'')+'</td><td>'+l.days+'</td><td>'+lvKind(l)+'</td><td>'+esc(l.reason)+(l.note?'（'+esc(l.note)+'）':'')+'</td><td>'+(l.kind==='sick'?(l.mc_path?'<a href="#" onclick="mcView(\''+jsAttr(l.mc_path)+'\');return false">查看</a>':'<span class="red">未上传</span>'):'')+'</td><td>'+lvStat(l)+'</td><td>'+(l.status==='pending'?'<button class="btn" style="padding:6px 10px" onclick="leaveDecide(\''+esc(l.id)+'\',true)">批准</button> <button class="btn danger" style="padding:6px 10px" onclick="leaveDecide(\''+esc(l.id)+'\',false)">拒绝</button>':'')+(l.status==='approved'?'<button class="btn danger" style="padding:6px 10px" onclick="leaveCancel(\''+esc(l.id)+'\')">驳回</button>':'')+'</td></tr>').join('');
+  const r2=LV.filter(l=>l.start_date.slice(0,7)<=hrMonth&&l.end_date.slice(0,7)>=hrMonth).map(l=>'<tr><td>'+esc(nameOf(l.user_id))+'</td><td>'+dmy(l.start_date)+(l.half?'（'+lvHalf(l)+'）':'')+(l.end_date!==l.start_date?' - '+dmy(l.end_date):'')+'</td><td>'+l.days+'</td><td>'+lvKind(l)+'</td><td>'+esc(l.reason)+(l.note?'（'+esc(l.note)+'）':'')+'</td><td>'+(l.kind==='sick'?(l.mc_path?'<a href="#" onclick="mcView(\''+jsAttr(l.mc_path)+'\');return false">查看</a>':'<span class="red">未上传</span>'):'')+'</td><td>'+lvStat(l)+'</td><td>'+(canDecide(l)&&l.status==='pending'?'<button class="btn" style="padding:6px 10px" onclick="leaveDecide(\''+esc(l.id)+'\',true)">批准</button> <button class="btn danger" style="padding:6px 10px" onclick="leaveDecide(\''+esc(l.id)+'\',false)">拒绝</button>':'')+(canDecide(l)&&l.status==='approved'?'<button class="btn danger" style="padding:6px 10px" onclick="leaveCancel(\''+esc(l.id)+'\')">驳回</button>':'')+'</td></tr>').join('');
   return '<div class="card"><h3>员工有薪假期设置</h3><div class="table"><table><tr><th>员工</th><th>有薪余额（天）</th><th>病假余额（次）</th><th>到期日（共用）</th></tr>'+(r1||'<tr><td colspan="4" class="muted">没有员工</td></tr>')+'</table></div><p class="muted">每个员工的天数、次数和到期日可以不一样，改完自动保存。有薪假期和病假共用同一个到期日；病假按次数计，每提交一次用掉 1 次。</p></div>'+
    '<div class="card"><div class="row between"><h3 style="margin:0">请假记录</h3>'+monthBar()+'</div><div class="row" style="margin:8px 0"><button class="btn secondary" onclick="leaveCsv(\'month\')">⬇ 下载本月报告</button><button class="btn secondary" onclick="leaveCsv(\'year\')">⬇ 下载全年报告</button><button class="btn secondary" onclick="leaveBalCsv()">⬇ 下载余额汇总</button></div><div class="table"><table><tr><th>员工</th><th>日期</th><th>天数</th><th>类型</th><th>原因</th><th>MC</th><th>状态</th><th></th></tr>'+(r2||'<tr><td colspan="8" class="muted">这个月没有请假记录</td></tr>')+'</table></div></div>';
 }
@@ -1220,7 +1220,8 @@ async function loadMsg(){
   updDot();
 }
 /* 有资格批准、而且还没轮到他处理的请假：Admin，或这位员工的上级；不是自己的；自己还没批准过 */
-const eligible=m=>!!(m.leave_id&&m.status==='pending'&&m.from_user!==me.id&&(isAdmin()||(m.approvers||[]).includes(me.id))&&!(m.approved_ids||[]).includes(me.id));
+const canDecide=l=>{if(l.user_id===me.id)return false;const p=D.profiles.find(x=>x.id===l.user_id)||{},s=[p.supervisor1,p.supervisor2].filter(i=>i&&i!==l.user_id&&D.profiles.some(x=>x.id===i&&x.active));return s.length?s.includes(me.id):me.username==='admin'};
+const eligible=m=>!!(m.leave_id&&m.status==='pending'&&m.from_user!==me.id&&(m.approvers||[]).includes(me.id)&&!(m.approved_ids||[]).includes(me.id));
 function mailParts(){
   const todo=MSG.filter(m=>m.box==='public'&&eligible(m)),ids=new Set(todo.map(m=>m.id));
   const unreadPub=MSG.filter(m=>m.box==='public'&&!ids.has(m.id)&&m.from_user!==me.id&&newer(m.created_at,SEEN.public_seen)).length;
@@ -1240,7 +1241,7 @@ function inboxHtml(tab){
   const adm=isAdmin(),prev=tab==='public'?SEEN.public_seen:SEEN.private_seen;
   const bubble=m=>{
     const n=(m.approved_ids||[]).length;
-    const st=m.status==='pending'?'<b class="red">待批准中（'+n+'/2'+(n?'，'+esc((m.approved_names||[]).join('、'))+' 已批准':'')+'）</b>':({approved:'✅ 已批准',rejected:'❌ 已拒绝',cancelled:'已取消',expired:'⌛ 已过期'}[m.status]||'');
+    const st=m.status==='pending'?'<b class="red">待批准中（'+n+'/'+Math.min((m.approvers||[]).length,2)+(n?'，'+esc((m.approved_names||[]).join('、'))+' 已批准':'')+'）</b>':({approved:'✅ 已批准',rejected:'❌ 已拒绝',cancelled:'已取消',expired:'⌛ 已过期'}[m.status]||'');
     const nw=newer(m.created_at,prev)?'<span class="badge" style="background:#fde8e8;color:#b42318;margin-right:6px">新</span>':'';
     const lv=LV.find(l=>l.id===m.leave_id);
     const canSee=m.box==='public'&&m.leave_id&&m.from_user!==me.id&&(adm||(m.approvers||[]).includes(me.id));
