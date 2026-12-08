@@ -1316,7 +1316,7 @@ async function loadBoard(){
   try{
     const r=await Promise.all([sb.from('hr_notices').select('*').order('created_at',{ascending:false}).limit(100),sb.rpc('hr_board_on_leave')]);
     const bad=r[0].error||r[1].error;boardErr=bad?bad.message:'';
-    NT=r[0].data||[];OL=r[1].data||[];
+    NT=r[0].data||[];const td=klDate(Date.now()),all=r[1].data||[];OL=all.filter(l=>l.start_date<=td);window.FL=all.filter(l=>l.start_date>td).sort((x,y)=>x.start_date.localeCompare(y.start_date));
   }catch(e){boardErr=e.message||String(e)}
   boardDot();
   const u=unread();   // 新通知弹出一次
@@ -1336,7 +1336,7 @@ function renderBoard(){
   const lv=OL.map(l=>'<div class="item"><div class="row between"><b>'+esc(l.name)+'</b><span class="badge g-A">请假中'+(l.half==='am'?'（上午）':l.half==='pm'?'（下午）':'')+'</span></div><div class="muted">'+day(l.start_date)+' 至 '+day(l.end_date)+'</div><div class="lvbar"><i style="width:'+leavePct(l)+'%"></i></div></div>').join('');
   $('board').innerHTML='<h2>📢 布告栏</h2>'+(boardErr?'<div class="banner">布告栏读取失败：'+esc(boardErr)+'<br>请确认已在 Supabase 运行 board.sql</div>':'')+
     '<div class="card"><div class="row between"><h3 style="margin:0">通知</h3>'+(adm?'<button class="btn" onclick="noticeForm(\'\')">＋ 发布全体通知</button>':'')+'</div>'+(items||'<p class="muted">目前没有通知</p>')+'</div>'+
-    '<div class="card"><h3>🌴 请假中（'+OL.length+'）</h3>'+(lv||'<p class="muted">今天没有人请假</p>')+'</div>';
+    '<div class="card"><h3>📅 未来请假（'+(window.FL||[]).length+'）</h3><div class="table"><table><tr><th>姓名</th><th>从</th><th>到</th></tr>'+((window.FL||[]).map(l=>'<tr><td>'+esc(l.name)+(l.half?'（'+lvHalf(l)+'）':'')+'</td><td>'+dmy(l.start_date)+'</td><td>'+dmy(l.end_date)+'</td></tr>').join('')||'<tr><td colspan="3" class="muted">目前没有未来的请假</td></tr>')+'</table></div></div>'+'<div class="card"><h3>🌴 请假中（'+OL.length+'）</h3>'+(lv||'<p class="muted">今天没有人请假</p>')+'</div>';
 }
 function noticeForm(id){
   const n=NT.find(x=>String(x.id)===id)||{title:'',body:'',expires_at:null};
