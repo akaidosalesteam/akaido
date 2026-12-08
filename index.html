@@ -1344,10 +1344,12 @@ function renderBoard(){
 function noticeForm(id){
   const n=NT.find(x=>String(x.id)===id)||{title:'',body:'',expires_at:null};
   let at='';if(n.expires_at){const d=new Date(n.expires_at);at=ymd(d)+'T'+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
-  openModal('<h3>'+(id?'编辑通知':'发布全体通知')+'</h3><label>标题</label><input id="nt_t" maxlength="100" value="'+esc(n.title)+'"><label>内容</label><textarea id="nt_b">'+esc(n.body)+'</textarea>'+
-    '<label>背景</label><select id="nt_bg"><option value="">无背景</option>'+Object.keys(BGS).map(k=>'<option value="'+k+'"'+(n.bg===k?' selected':'')+'>'+BGS[k]+'</option>').join('')+'</select>'+'<label>自动拿掉时间</label><select id="nt_x" onchange="$(\'nt_at\').classList.toggle(\'hidden\',this.value!==\'custom\')"><option value="">不自动拿掉</option><option value="1">1 天后</option><option value="3">3 天后</option><option value="7">7 天后</option><option value="30">30 天后</option><option value="custom"'+(at?' selected':'')+'>指定日期时间</option></select>'+
+  openModal('<h3>'+(id?'编辑通知':'发布全体通知')+'</h3><label>标题</label><input id="nt_t" oninput="bgPrev()" maxlength="100" value="'+esc(n.title)+'"><label>内容</label><textarea id="nt_b" oninput="bgPrev()">'+esc(n.body)+'</textarea>'+
+    '<label>背景</label><select id="nt_bg" onchange="bgPrev()"><option value="">无背景</option>'+Object.keys(BGS).map(k=>'<option value="'+k+'"'+(n.bg===k?' selected':'')+'>'+BGS[k]+'</option>').join('')+'</select>'+'<label>预览</label><div id="nt_pv" class="item" style="margin:0 0 8px"></div>'+'<label>自动拿掉时间</label><select id="nt_x" onchange="$(\'nt_at\').classList.toggle(\'hidden\',this.value!==\'custom\')"><option value="">不自动拿掉</option><option value="1">1 天后</option><option value="3">3 天后</option><option value="7">7 天后</option><option value="30">30 天后</option><option value="custom"'+(at?' selected':'')+'>指定日期时间</option></select>'+
     '<input id="nt_at" type="datetime-local" class="'+(at?'':'hidden')+'" value="'+at+'"><div class="row"><button class="btn" onclick="noticeSave(\''+id+'\')">'+(id?'保存':'发布')+'</button><button class="btn secondary" onclick="closeModal()">取消</button></div>');
+  bgPrev();
 }
+function bgPrev(){const d=$('nt_pv');d.style.cssText='margin:0 0 8px;'+bgCss($('nt_bg').value);d.innerHTML='<b>'+esc($('nt_t').value||'标题')+'</b><div class="ntext">'+esc($('nt_b').value||'内容')+'</div>'}
 async function noticeSave(id){
   const title=$('nt_t').value.trim(),body=$('nt_b').value.trim(),x=$('nt_x').value;
   if(!title||!body){toast('请填写标题和内容');return}
