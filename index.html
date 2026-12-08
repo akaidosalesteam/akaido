@@ -75,6 +75,13 @@ td select{margin:0;padding:6px;font-size:13px;width:auto}
 .toast.show{opacity:1}
 @media(min-width:700px){.grid{grid-template-columns:repeat(3,1fr)}}
 @media(min-width:1000px){.grid{grid-template-columns:repeat(6,1fr)}}
+.nav button{position:relative}
+.bdot{position:absolute;top:2px;right:50%;margin-right:-22px;min-width:17px;height:17px;border-radius:9px;background:#e11d48;color:#fff;font-size:11px;font-style:normal;font-weight:800;line-height:17px;padding:0 4px}
+.ntext{white-space:pre-wrap;word-break:break-word;margin:6px 0}
+.lvbar{height:10px;border-radius:99px;background:#dcf3e4;overflow:hidden;margin-top:8px}
+.lvbar i{display:block;height:100%;border-radius:99px;background:#16a34a;position:relative;overflow:hidden;box-shadow:0 0 8px #22c55e}
+.lvbar i::after{content:'';position:absolute;top:0;bottom:0;width:60px;left:-60px;background:linear-gradient(90deg,transparent,#eaffd0,transparent);animation:lvshine 1.8s linear infinite}
+@keyframes lvshine{to{left:100%}}
 </style>
 </head>
 <body>
@@ -104,6 +111,7 @@ td select{margin:0;padding:6px;font-size:13px;width:auto}
  </header>
  <main class="container">
   <section id="dashboard"></section>
+  <section id="board" class="hidden"></section>
   <section id="checkin" class="hidden"></section>
   <section id="customers" class="hidden"></section>
   <section id="visits" class="hidden"></section>
@@ -112,6 +120,7 @@ td select{margin:0;padding:6px;font-size:13px;width:auto}
  </main>
  <nav class="nav">
   <button data-p="dashboard" onclick="page('dashboard')">📊<br>首页</button>
+  <button data-p="board" onclick="page('board')">📢<br>布告栏<i id="boardDot" class="bdot hidden"></i></button>
   <button data-p="checkin" onclick="page('checkin')">📍<br>外勤</button>
   <button data-p="customers" onclick="page('customers')">👥<br>客户</button>
   <button data-p="visits" onclick="page('visits')">📝<br>拜访</button>
@@ -132,7 +141,7 @@ const EMAIL_DOMAIN='@akaido-sales.com';
 /* ========== 全局状态与工具 ========== */
 let sb=null, me=null, cur='dashboard', busy=false;
 let D={profiles:[],customers:[],visits:[],attendance:[]};
-const PAGES=['dashboard','checkin','customers','visits','admin','hr'];
+const PAGES=['dashboard','board','checkin','customers','visits','admin','hr'];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=n=>'RM '+Number(n||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -145,7 +154,7 @@ const isAdmin=()=>!!me&&me.role==='admin';
 const isSuper=()=>isAdmin()&&me.username==='admin';   // 主 Admin：只有他能新增、停用其他 Admin
 const isStaff=()=>!!me&&me.role==='staff';   // Staff：默认只能使用考勤打卡
 const staffCust=()=>isStaff()&&me.can_customers===true;   // 管理员给 Staff 开启的「客户」权限
-const allowedPages=()=>isStaff()?(staffCust()?['hr','customers']:['hr']):PAGES;
+const allowedPages=()=>isStaff()?(staffCust()?['hr','board','customers']:['hr','board']):PAGES;
 let custErr='';
 const nameOf=id=>{const p=D.profiles.find(x=>x.id===id);return p?p.name:'-'};
 // 用于把文字安全地塞进 onclick="fn('...')" 这种单引号 JS 字符串里：先转义反斜杠和单引号，再做HTML转义
@@ -195,6 +204,7 @@ async function enter(user){
   $('userline').textContent=me.name+' · '+me.role.toUpperCase();
   applyNav();
   page(isStaff()?'hr':'dashboard');
+  loadBoard();
   if(!window._mailTimer)window._mailTimer=setInterval(pollMsg,60000);
 }
 function applyNav(){
@@ -256,7 +266,7 @@ function showSection(p){
 function page(p){
   if(isStaff()&&!allowedPages().includes(p))p='hr';   // Staff 只能进被允许的页面
   showSection(p);
-  ({dashboard:renderDashboard,checkin:renderCheckin,customers:renderCustomers,visits:renderVisits,admin:renderAdmin,hr:renderHR})[p]();
+  ({dashboard:renderDashboard,board:openBoard,checkin:renderCheckin,customers:renderCustomers,visits:renderVisits,admin:renderAdmin,hr:renderHR})[p]();
 }
 
 /* ========== 首页 ========== */
@@ -266,7 +276,7 @@ function renderDashboard(){
   const inToday=D.attendance.filter(a=>a.type==='IN'&&isToday(a.created_at));
   const visitsToday=D.visits.filter(v=>isToday(v.created_at));
   const gradeA=D.customers.filter(c=>c.grade==='A').length;
-  const due=D.customers.filter(c=>c.follow_up&&c.follow_up<=ymd()).sort((a,b)=>a.follow_up.localeCompare(b.follow_up));
+  const due=D.customers.filter(c=>c.follow_up&&c.follow_up.slice(0,7)===ymd().slice(0,7)&&c.follow_up<=ymd()).sort((a,b)=>a.follow_up.localeCompare(b.follow_up));
   let stats;
   if(admin){
     const sales=salesList(),checked=new Set(inToday.map(a=>a.user_id));
@@ -360,6 +370,7 @@ function renderCheckin(){
     '<div id="ckBody"></div>'+
     '<div class="card"><h3>导出打卡记录</h3>'+(isAdmin()?'<label>选择 Sales</label><select id="exSales">'+salesOpts(ckSales)+'</select>':'')+'<div class="row"><input id="exFrom" type="date" style="width:auto" max="'+ymd()+'" value="'+ymd(new Date(Date.now()-6*86400000))+'"><span class="muted">至</span><input id="exTo" type="date" style="width:auto" max="'+ymd()+'" value="'+ymd()+'"></div><button class="btn secondary full" onclick="exportAttendance()">⬇ 下载这段日期的打卡记录（CSV）</button><p class="muted">可用 Excel 打开。'+(isAdmin()?'不选 Sales 就导出全部。':'只导出我自己的记录。')+'</p></div>';
   renderCheckinBody();
+  if(me.role==='sales')$('checkin').querySelector('h2').insertAdjacentHTML('afterend',leaveCard());
 }
 function exportAttendance(){
   const from=$('exFrom').value,to=$('exTo').value;
@@ -533,7 +544,7 @@ function customerForm(id){
    '<label>客户名称 *</label><input id="c_name" value="'+esc(c.name)+'">'+
    '<label>联系人 / 老板</label><input id="c_contact" value="'+esc(c.contact)+'">'+
    '<label>电话（与下面至少选一个填）</label><input id="c_phone" type="tel" value="'+esc(c.phone)+'">'+
-   '<label>未获取电话号码（没有电话时填这里）</label><input id="c_office" type="text" placeholder="选填，例如：只有公司座机 03-12345678" value="'+esc(c.office_no)+'">'+
+   '<label>公司电话（没有电话时填这里）</label><input id="c_office" type="text" placeholder="选填，例如：只有公司座机 03-12345678" value="'+esc(c.office_no)+'">'+
    '<label>客户等级</label><select id="c_grade">'+['A','B','C'].map(g=>'<option'+(c.grade===g?' selected':'')+'>'+g+'</option>').join('')+'</select>'+
    '<label>账期 Term</label><select id="c_term">'+PAYMENT_TERMS.map(t=>'<option value="'+esc(t)+'"'+((c.payment_term||'COD')===t?' selected':'')+'>'+esc(t==='COD'?'COD':t+' 天')+'</option>').join('')+'</select>'+
    '<label>付款方式 Payment</label><select id="c_pay">'+PAYMENT_METHODS.map(p=>'<option value="'+esc(p)+'"'+((c.payment_method||'Cheque')===p?' selected':'')+'>'+esc(p)+'</option>').join('')+'</select>'+
@@ -795,7 +806,8 @@ const hm=n=>n?Math.floor(n/60)+'h'+String(n%60).padStart(2,'0')+'m':'0';
 const okRule=v=>/^(OFF|([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d)$/.test(v);
 const ruleOf=(s,d)=>{if(!s)return null;const w=new Date(d+'T00:00:00Z').getUTCDay();return w===0?s.sun:w===6?s.sat:s.weekday};
 let H={schedules:[],locations:[],settings:{ot_grace_min:30,ot_unit:'30',late_grace_min:0,enforce_geofence:true,lunch_auto:true,lunch_start:'13:00',lunch_end:'14:00'},records:[],from:'',err:''},hrTab='mine',hrMonth=klDate(Date.now()).slice(0,7),fEmp='',hrTimer=null,cam=null,camPos=null,camType='';
-async function loadHR(){await loadDev();await loadLv();await loadMsg();return loadHR0()}
+async function loadHR(){if(Date.now()-(window._expAt||0)>300000){window._expAt=Date.now();try{await sb.rpc('hr_leave_expire')}catch(e){}}
+  await loadDev();await loadLv();await loadMsg();return loadHR0()}
 async function loadHR0(){
   const m=hrMonth,y=+m.slice(0,4),mo=+m.slice(5,7),nxt=mo===12?(y+1)+'-01-01':y+'-'+String(mo+1).padStart(2,'0')+'-01';
   const errs=[];
@@ -1063,7 +1075,7 @@ const lvHalf=l=>l.half==='am'?'上午':l.half==='pm'?'下午':'';
 const lvHalves=(uid,d)=>{const h={am:false,pm:false};(LV||[]).forEach(l=>{if(l.user_id===uid&&l.status==='approved'&&l.half&&l.start_date===d)h[l.half]=true});return h};
 const lvDay=(uid,d)=>{const h=lvHalves(uid,d);return (h.am?'上午请假':'')+(h.am&&h.pm?'、':'')+(h.pm?'下午请假':'')};
 const todayRule=(s,t)=>{const r=ruleOf(s,t),hv=lvHalves(me.id,t);if(!r||!/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(r)||(!hv.am&&!hv.pm))return r;if(hv.am&&hv.pm)return '请假（全天）';const ls=String(H.settings.lunch_start||'13:00').slice(0,5),le=String(H.settings.lunch_end||'14:00').slice(0,5);return (hv.am?le+'-'+r.split('-')[1]:r.split('-')[0]+'-'+ls)+'（'+(hv.am?'上午':'下午')+'请假）'};
-const lvStat=l=>({pending:'待批准',approved:'已批准',rejected:'已被拒绝',cancelled:'已取消'}[l.status]||l.status);
+const lvStat=l=>({pending:'待批准',approved:'已批准',rejected:'已被拒绝',cancelled:'已取消',expired:'已过期'}[l.status]||l.status);
 function leaveCard(){
   if(me.track_attendance===false)return '';
   const td=klDate(Date.now()),rows=LV.filter(l=>l.user_id===me.id).slice(0,8).map(l=>'<div class="item"><b>'+dmy(l.start_date)+(l.half?'（'+lvHalf(l)+'）':'')+(l.end_date!==l.start_date?' - '+dmy(l.end_date):'')+'</b> · '+l.days+' 天 · '+lvKind(l)+' · '+esc(l.reason)+(l.note?'（'+esc(l.note)+'）':'')+(l.kind==='sick'?(l.mc_path?' · <a href="#" onclick="mcView(\''+jsAttr(l.mc_path)+'\');return false">MC</a>':' · <a href="#" onclick="leaveMcForm(\''+esc(l.id)+'\');return false">补传 MC</a>'):'')+' · '+lvStat(l)+((l.status==='pending'||(l.status==='approved'&&l.start_date>td))?' <a href="#" onclick="leaveCancel(\''+esc(l.id)+'\');return false">取消</a>':'')+'</div>').join('');
@@ -1093,19 +1105,25 @@ async function leaveSubmit(){
     const args={p_kind:k,p_start:a,p_end:b,p_reason:r,p_note:n||null,p_mc:mc};if(h)args.p_half=h;   // 只有请半天才带这个参数，全天请假完全不受影响
     const {error}=await sb.rpc('hr_leave_apply',args);
     if(error){toast(leaveErr(error.message));return}
-    closeModal();await loadAll();renderHR();toast('已提交，等待 Admin 批准');
+    closeModal();await loadAll();(cur==='checkin'?renderCheckin():renderHR());toast('已提交，等待批准');
   });
 }
 function leaveMcForm(id){openModal('<h3>补传医生证明 MC</h3><input id="mc_f" type="file" accept="image/*,application/pdf"><div class="row"><button class="btn" onclick="leaveMcSave(\''+esc(id)+'\')">上传</button><button class="btn secondary" onclick="closeModal()">取消</button></div>')}
-async function leaveMcSave(id){const f=$('mc_f').files[0];if(!f){toast('请先选择文件');return}await guard(async()=>{const path=await mcUpload(f);const {error}=await sb.rpc('hr_leave_set_mc',{p_id:id,p_path:path});if(error){toast(leaveErr(error.message));return}closeModal();await loadHR();renderHR();toast('MC 已上传')})}
+async function leaveMcSave(id){const f=$('mc_f').files[0];if(!f){toast('请先选择文件');return}await guard(async()=>{const path=await mcUpload(f);const {error}=await sb.rpc('hr_leave_set_mc',{p_id:id,p_path:path});if(error){toast(leaveErr(error.message));return}closeModal();await loadHR();(cur==='checkin'?renderCheckin():renderHR());toast('MC 已上传')})}
 async function mcView(p){const {data,error}=await sb.storage.from('leave-mc').createSignedUrl(p,300);if(error){toast('无法读取 MC');return}openModal((/\.pdf$/i.test(p)?'<a class="btn full" target="_blank" rel="noopener" href="'+esc(data.signedUrl)+'">打开 PDF</a>':'<img src="'+esc(data.signedUrl)+'" style="width:100%;border-radius:10px;margin-bottom:8px">')+'<button class="btn full secondary" style="margin-top:8px" onclick="closeModal()">关闭</button>')}
 async function leaveCancel(id){
   if(!confirm(isAdmin()?'驳回这条请假？有薪的天数会退还给员工。':'取消这条请假？有薪的天数会退还。'))return;
-  await guard(async()=>{const {error}=await sb.rpc('hr_leave_cancel',{p_id:id});if(error){toast(leaveErr(error.message));return}await loadAll();Object.assign(me,D.profiles.find(p=>p.id===me.id)||{});renderHR();toast('已处理')});
+  await guard(async()=>{const {error}=await sb.rpc('hr_leave_cancel',{p_id:id});if(error){toast(leaveErr(error.message));return}await loadAll();Object.assign(me,D.profiles.find(p=>p.id===me.id)||{});(cur==='checkin'?renderCheckin():renderHR());toast('已处理')});
 }
+function spCard(){
+  const own=LV.filter(l=>l.user_id===me.id&&l.kind==='special').slice(0,5);
+  const rows=own.map(l=>'<div class="item"><b>'+dmy(l.start_date)+(l.end_date!==l.start_date?' - '+dmy(l.end_date):'')+'</b> · '+l.days+' 天 · '+lvStat(l)+(l.status==='pending'?' <a href="#" onclick="leaveCancel(\''+esc(l.id)+'\');return false">取消</a>':'')+'</div>').join('');
+  return '<div class="card"><div class="row between"><h3 style="margin:0">🎖️ 特假</h3><button class="btn" onclick="spForm()">＋ 申请特假</button></div><p class="muted" style="margin:8px 0 0">提交后需要批准；4 天内没有批完会自动过期。</p>'+(rows||'<p class="muted">还没有特假记录</p>')+'</div>';
+}
+function spForm(){leaveForm();const k=$('lv_k');k.innerHTML='<option value="special">特假 Special Leave（需批准）</option>';lvKindChg()}
 /* Admin：请假 */
 function leaveCsv(scope){
-  const y=hrMonth.slice(0,4),kn={special:'特假',paid:'有薪假期',sick:'病假',unpaid:'无薪假期'},sn={pending:'待批准',approved:'已批准',rejected:'已拒绝',cancelled:'已取消'};
+  const y=hrMonth.slice(0,4),kn={special:'特假',paid:'有薪假期',sick:'病假',unpaid:'无薪假期'},sn={pending:'待批准',approved:'已批准',rejected:'已拒绝',cancelled:'已取消',expired:'已过期'};
   const list=LV.filter(l=>scope==='year'?(l.start_date.slice(0,4)===y||l.end_date.slice(0,4)===y):(l.start_date.slice(0,7)<=hrMonth&&l.end_date.slice(0,7)>=hrMonth)).slice().sort((a,b)=>a.start_date.localeCompare(b.start_date));
   if(!list.length){toast('这段时间没有请假记录');return}
   dlCSV('AKAIDO-请假报告-'+(scope==='year'?y:hrMonth)+'.csv',['员工','类型','开始日期','结束日期','时段','天数','时段','原因','备注','状态','MC','是否扣薪','登记时间'],list.map(l=>[nameOf(l.user_id),kn[l.kind]||l.kind,l.start_date,l.end_date,lvHalf(l)||'全天',l.days,lvHalf(l)||'全天',l.reason,l.note||'',sn[l.status]||l.status,l.kind==='sick'?(l.mc_path?'已上传':'未上传'):'',l.kind==='unpaid'?'扣薪':l.kind==='special'?'待定':'不扣薪',fmt(l.created_at)]));
@@ -1196,7 +1214,7 @@ const newer=(a,b)=>new Date(a)>new Date(b);
 async function loadMsg(){
   try{
     const r=await Promise.all([sb.from('hr_messages').select('*').order('created_at',{ascending:false}).limit(80),sb.from('hr_inbox_seen').select('*').eq('user_id',me.id).maybeSingle()]);
-    MSG=r[0].error?[]:(r[0].data||[]);
+    MSG=(r[0].error?[]:(r[0].data||[])).filter(m=>m.box==='public'||new Date(m.created_at)>Date.now()-7*864e5);
     if(r[1].data)SEEN=r[1].data;
   }catch(e){MSG=[]}
   updDot();
@@ -1222,7 +1240,7 @@ function inboxHtml(tab){
   const adm=isAdmin(),prev=tab==='public'?SEEN.public_seen:SEEN.private_seen;
   const bubble=m=>{
     const n=(m.approved_ids||[]).length;
-    const st=m.status==='pending'?'<b class="red">待批准中（'+n+'/2'+(n?'，'+esc((m.approved_names||[]).join('、'))+' 已批准':'')+'）</b>':({approved:'✅ 已批准',rejected:'❌ 已拒绝',cancelled:'已取消'}[m.status]||'');
+    const st=m.status==='pending'?'<b class="red">待批准中（'+n+'/2'+(n?'，'+esc((m.approved_names||[]).join('、'))+' 已批准':'')+'）</b>':({approved:'✅ 已批准',rejected:'❌ 已拒绝',cancelled:'已取消',expired:'⌛ 已过期'}[m.status]||'');
     const nw=newer(m.created_at,prev)?'<span class="badge" style="background:#fde8e8;color:#b42318;margin-right:6px">新</span>':'';
     const lv=LV.find(l=>l.id===m.leave_id);
     const canSee=m.box==='public'&&m.leave_id&&m.from_user!==me.id&&(adm||(m.approvers||[]).includes(me.id));
@@ -1234,7 +1252,7 @@ function inboxHtml(tab){
     const list=MSG.filter(m=>m.box==='public');
     return '<p class="muted" style="margin:0 0 6px">公共：所有人的请假通知。请假需要 2 位不同的人批准（Admin 或该员工的上级）。</p>'+(list.length?list.map(bubble).join(''):'<p class="muted">还没有公共信息</p>');
   }
-  let h='<p class="muted" style="margin:0 0 6px">'+(adm?'私人：设备绑定申请，和发给你的结果。':'私人：只有你自己看得到，例如你请假的批准结果。')+'</p>';
+  let h='<p class="muted" style="margin:0 0 6px">'+(adm?'私人：设备绑定申请，和发给你的结果。信息保留 7 天，之后自动删除。':'私人：只有你自己看得到，例如你请假的批准结果。信息保留 7 天，之后自动删除。')+'</p>';
   if(adm)h+=DV.filter(d=>d.status==='pending').map(d=>'<div class="item">📱 <b>'+esc(nameOf(d.user_id))+'</b> 申请绑定新设备<div class="muted" style="margin-top:4px">'+esc(d.label||'-')+' · '+fmt(d.requested_at)+'</div><div class="row" style="margin-top:8px"><button class="btn" style="padding:7px 16px" onclick="inboxDev(\''+esc(d.id)+'\',true)">批准</button><button class="btn danger" style="padding:7px 16px" onclick="inboxDev(\''+esc(d.id)+'\',false)">拒绝</button></div></div>').join('');
   const list=MSG.filter(m=>m.box==='user');
   return h+(list.length?list.map(bubble).join(''):(adm&&DV.some(d=>d.status==='pending')?'':'<p class="muted">没有私人信息</p>'));
@@ -1247,7 +1265,7 @@ function renderInbox(tab){
   inboxOpen=true;markSeen(tab);
 }
 const openInbox=()=>renderInbox(inboxTab);
-async function pollMsg(){if(!me||busy||document.hidden)return;await loadDev();await loadLv();await loadMsg();if(inboxOpen)renderInbox(inboxTab)}
+async function pollMsg(){if(!me||busy||document.hidden)return;await loadBoard();if(cur==='board'&&$('modal').classList.contains('hidden'))renderBoard();await loadDev();await loadLv();await loadMsg();if(inboxOpen)renderInbox(inboxTab)}
 async function leaveDecide(id,ok){
   if(!confirm(ok?'批准这条请假？（需要 2 位不同的人批准才会生效）':'拒绝这条请假？只要一位拒绝就会直接变成「已拒绝」，余额会退还。'))return;
   await guard(async()=>{
@@ -1263,7 +1281,7 @@ async function inboxDev(id,ok){if(ok)await devApprove(id);else await devDel(id);
 /* ========== 后台：上下级设置 + 可收起 / 展开的卡片 ========== */
 let FOLD={};
 function supCard(){
-  const act=D.profiles.filter(p=>p.active),emps=act.filter(p=>p.track_attendance!==false).sort((a,b)=>a.name.localeCompare(b.name));
+  const act=D.profiles.filter(p=>p.active),emps=act.sort((a,b)=>a.name.localeCompare(b.name));
   const opt=(sel,self)=>'<option value="">（无）</option>'+act.filter(p=>p.id!==self).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>'<option value="'+esc(p.id)+'"'+(p.id===sel?' selected':'')+'>'+esc(p.name)+(p.role==='admin'?'（Admin）':'')+'</option>').join('');
   const rows=emps.map(p=>'<tr><td>'+esc(p.name)+'</td><td><select onchange="setProf(\''+esc(p.id)+'\',{supervisor1:this.value||null})">'+opt(p.supervisor1,p.id)+'</select></td><td><select onchange="setProf(\''+esc(p.id)+'\',{supervisor2:this.value||null})">'+opt(p.supervisor2,p.id)+'</select></td></tr>').join('');
   return '<div class="card"><h3>上下级设置</h3><div class="table"><table><tr><th>员工</th><th>上级 1</th><th>上级 2</th></tr>'+(rows||'<tr><td colspan="3" class="muted">没有员工</td></tr>')+'</table></div><p class="muted">请假需要 2 位不同的人批准：任何 Admin、或这位员工的上级都可以批准，上级最多设两位，不能是同一个人，也不能是自己。</p></div>';
@@ -1284,6 +1302,66 @@ function foldCards(root){
   });
 }
 function renderAdmin(){renderAdmin0();if(isAdmin())foldCards($('admin'))}
+
+/* ========== 布告栏 ========== */
+let NT=[],OL=[],boardErr='';
+const liveNotices=()=>NT.filter(n=>!n.expires_at||new Date(n.expires_at)>Date.now());
+const seenKey=()=>'akaido_board_'+me.id;
+function seenAt(){try{return localStorage.getItem(seenKey())||''}catch(e){return window._boardSeen||''}}
+const unread=()=>{const t=seenAt();return liveNotices().filter(n=>!t||new Date(n.created_at)>new Date(t))};
+function markBoard(){const l=liveNotices();if(l.length){window._boardSeen=l[0].created_at;try{localStorage.setItem(seenKey(),l[0].created_at)}catch(e){}}boardDot()}
+function boardDot(){const d=$('boardDot'),n=unread().length;d.textContent=n;d.classList.toggle('hidden',!n)}
+async function loadBoard(){
+  if(!me)return;
+  try{
+    const r=await Promise.all([sb.from('hr_notices').select('*').order('created_at',{ascending:false}).limit(100),sb.rpc('hr_board_on_leave')]);
+    const bad=r[0].error||r[1].error;boardErr=bad?bad.message:'';
+    NT=r[0].data||[];OL=r[1].data||[];
+  }catch(e){boardErr=e.message||String(e)}
+  boardDot();
+  const u=unread();   // 新通知弹出一次
+  if(u.length&&cur!=='board'&&window._popped!==u[0].id&&$('modal').classList.contains('hidden')){
+    window._popped=u[0].id;
+    openModal('<h3>📢 '+esc(u[0].title)+'</h3><div class="ntext">'+esc(u[0].body)+'</div><div class="muted">'+fmt(u[0].created_at)+'</div><div class="row" style="margin-top:10px"><button class="btn" onclick="closeModal();page(\'board\')">查看布告栏</button><button class="btn secondary" onclick="closeModal()">关闭</button></div>');
+  }
+}
+async function openBoard(){renderBoard();await loadBoard();if(cur==='board'){renderBoard();markBoard()}}
+function leavePct(l){const a=new Date(l.start_date+'T00:00:00+08:00').getTime(),b=new Date(l.end_date+'T00:00:00+08:00').getTime()+864e5;return Math.min(100,Math.max(8,Math.round((Date.now()-a)/(b-a)*100)))}
+function renderBoard(){
+  const adm=isAdmin(),list=adm?NT:liveNotices();
+  const items=list.map(n=>{const off=n.expires_at&&new Date(n.expires_at)<=Date.now();
+    return '<div class="item"'+(off?' style="opacity:.55"':'')+'><b>'+esc(n.title)+'</b><div class="ntext">'+esc(n.body)+'</div><div class="muted">发布：'+fmt(n.created_at)+(n.updated_at?' · 修改：'+fmt(n.updated_at):'')+(n.expires_at?'<br>'+(off?'已下架：':'自动下架：')+fmt(n.expires_at):'')+'</div>'+
+      (adm?'<div class="row" style="margin-top:8px"><button class="btn secondary fbtn" onclick="noticeForm(\''+n.id+'\')">编辑</button><button class="btn danger fbtn" onclick="noticeDel(\''+n.id+'\')">删除</button></div>':'')+'</div>'}).join('');
+  const day=d=>dmy(d);
+  const lv=OL.map(l=>'<div class="item"><div class="row between"><b>'+esc(l.name)+'</b><span class="badge g-A">请假中'+(l.half==='am'?'（上午）':l.half==='pm'?'（下午）':'')+'</span></div><div class="muted">'+day(l.start_date)+' 至 '+day(l.end_date)+'</div><div class="lvbar"><i style="width:'+leavePct(l)+'%"></i></div></div>').join('');
+  $('board').innerHTML='<h2>📢 布告栏</h2>'+(boardErr?'<div class="banner">布告栏读取失败：'+esc(boardErr)+'<br>请确认已在 Supabase 运行 board.sql</div>':'')+
+    '<div class="card"><div class="row between"><h3 style="margin:0">通知</h3>'+(adm?'<button class="btn" onclick="noticeForm(\'\')">＋ 发布全体通知</button>':'')+'</div>'+(items||'<p class="muted">目前没有通知</p>')+'</div>'+
+    '<div class="card"><h3>🌴 请假中（'+OL.length+'）</h3>'+(lv||'<p class="muted">今天没有人请假</p>')+'</div>';
+}
+function noticeForm(id){
+  const n=NT.find(x=>String(x.id)===id)||{title:'',body:'',expires_at:null};
+  let at='';if(n.expires_at){const d=new Date(n.expires_at);at=ymd(d)+'T'+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+  openModal('<h3>'+(id?'编辑通知':'发布全体通知')+'</h3><label>标题</label><input id="nt_t" maxlength="100" value="'+esc(n.title)+'"><label>内容</label><textarea id="nt_b">'+esc(n.body)+'</textarea>'+
+    '<label>自动拿掉时间</label><select id="nt_x" onchange="$(\'nt_at\').classList.toggle(\'hidden\',this.value!==\'custom\')"><option value="">不自动拿掉</option><option value="1">1 天后</option><option value="3">3 天后</option><option value="7">7 天后</option><option value="30">30 天后</option><option value="custom"'+(at?' selected':'')+'>指定日期时间</option></select>'+
+    '<input id="nt_at" type="datetime-local" class="'+(at?'':'hidden')+'" value="'+at+'"><div class="row"><button class="btn" onclick="noticeSave(\''+id+'\')">'+(id?'保存':'发布')+'</button><button class="btn secondary" onclick="closeModal()">取消</button></div>');
+}
+async function noticeSave(id){
+  const title=$('nt_t').value.trim(),body=$('nt_b').value.trim(),x=$('nt_x').value;
+  if(!title||!body){toast('请填写标题和内容');return}
+  let exp=null;
+  if(x==='custom'){const d=new Date($('nt_at').value);if(!(d>Date.now())){toast('请选择一个将来的时间');return}exp=d.toISOString()}
+  else if(x)exp=new Date(Date.now()+Number(x)*864e5).toISOString();
+  await guard(async()=>{
+    const row={title,body,expires_at:exp};
+    const r=id?await sb.from('hr_notices').update({...row,updated_at:new Date().toISOString()}).eq('id',id):await sb.from('hr_notices').insert(row);
+    if(r.error)throw r.error;
+    closeModal();await loadBoard();if(cur==='board'){renderBoard();markBoard()}toast(id?'已保存':'已发布给全体');
+  });
+}
+async function noticeDel(id){
+  if(!confirm('确定删除这条通知？'))return;
+  await guard(async()=>{const r=await sb.from('hr_notices').delete().eq('id',id);if(r.error)throw r.error;await loadBoard();renderBoard();toast('已删除')});
+}
 
 /* ========== 启动 ========== */
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
