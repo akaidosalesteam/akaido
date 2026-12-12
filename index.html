@@ -1331,7 +1331,7 @@ function phCard(){
   const row=h=>{const gap=phDay(h.a)-td,days=phDay(h.b)-phDay(h.a)+1;
     return '<div class="phrow"><div><b>'+h.n+'</b><div class="muted">'+h.e+'<br>'+phFmt(h.a)+(h.b!==h.a?' - '+phFmt(h.b)+' · '+days+' 天':'')+'</div></div><span class="phd'+(gap<=0?' now':'')+'">'+(gap<=0?'假期中':gap===1?'明天':'还有 '+gap+' 天')+'</span></div>'};
   const open=!!window._phOpen,shown=open?list:list.slice(0,3);
-  return '<div class="card"><h3 style="margin:0 0 4px">🎉 <span class="phn">公共假期</span> <span class="muted" style="font-weight:400">2027</span></h3>'+(shown.map(row).join('')||'<p class="muted">2027 年的公共假期已全部结束</p>')+
+  return '<div class="card"><img src="ph-banner.jpg" alt="" onerror="this.style.display=\'none\'" style="display:block;width:100%;aspect-ratio:10/3;object-fit:cover;border-radius:10px;margin-bottom:10px"><h3 style="margin:0 0 4px">🎉 <span class="phn">公共假期</span> <span class="muted" style="font-weight:400">2027</span></h3>'+(shown.map(row).join('')||'<p class="muted">2027 年的公共假期已全部结束</p>')+
     (list.length>3?'<button class="phbtn" onclick="phToggle()">'+(open?'收起 ▲':'展开接下来全部 '+list.length+' 个假期 ▼')+'</button>':'')+
     (open?'<div class="muted" style="margin-top:8px">* 公共假期遇星期日，隔天顺延为公共假期。</div>':'')+'</div>';
 }
